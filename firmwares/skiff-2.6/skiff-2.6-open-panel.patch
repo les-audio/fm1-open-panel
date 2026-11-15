@@ -1,0 +1,159 @@
+diff --git a/BUILDING.md b/BUILDING.md
+index 492344c61ca6eec36d2d41f98295163743f921d0..80637d825234dbc1a75b5b07fb8720cd7e4a7520 100644
+--- a/BUILDING.md
++++ b/BUILDING.md
+@@ -70,6 +70,7 @@ Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`, `c
+ | `FELUCCA_UAC` | 1 | USB audio input (the master output, stereo, 44.1 or 48 kHz) |
+ | `FELUCCA_UAC_48K` | 1 | `0`: the USB audio input at 44.1 kHz only, as up to 1.0.5.2 (`firmware/src/usb.c`) |
+ | `FELUCCA_UART` | 1 | TRS MIDI IN |
++| `FELUCCA_OPEN_PANEL` | 1 | Open Panel (needs `FELUCCA_OTA`; the FM-1 only, an SMK-37 build leaves it out): an app on the computer that asks sees Skiff's name and version and which buttons, keys and knobs are played; until an app asks, it sends nothing. 0 builds Skiff exactly as before it was added |
+ | `FELUCCA_SLICE` | 1 | the SLICE engine |
+ | `FELUCCA_ICONS` | 1 | parameter icons on the knob cards |
+ | `FELUCCA_FM4` | 0 | the retired DIGITAL engine (4-operator FM) instead of its FM6 conversion |
+diff --git a/LICENSING.md b/LICENSING.md
+index 05cf36503e057a836525b9e80a1a9fff596d86fc..6e0d0220f36fa3cf37f0069323b999c1b381a257 100644
+--- a/LICENSING.md
++++ b/LICENSING.md
+@@ -69,6 +69,7 @@ made: `assets/breaks/ATTRIBUTION.txt`).
+ | fm1-clk320-probe by curist (<https://github.com/curist/fm1-clk320-probe>): the switch from the FM-1's 360 MHz to JieLi's rated 320 MHz behind MENU > SYSTEM > CPU CLOCK (the check of the clock registers, the switch, its reason codes and a crystal-timed clock loop), unchanged; its sequence after the JieLi AC79 SDK's `sys_clock_update` (Apache-2.0) | MIT | `firmware/hal/fm1_clk320.h`, `firmware/hal/fm1_clk320_probe.h`, `LICENSES/MIT-fm1-clk320.txt` |
+ | The SMK-37 board layer by genkigenki (M. Geisler) for Felucca (<https://github.com/genkigenki/Felucca>, branch `smk37`, commit b67312c; hugelton/Felucca#237): the M-VAVE SMK-37 Pro build target behind `BOARD_SMK37` (the input HAL, its velocity and pads, the LCD pins and the pad LEDs, the SMK flash map and its guards, the store's owner tag and the stock mapping's marker, the update staging and loader windows, the per-model identities, the package's region table, the installers' model rule and their tests), adapted to Skiff (its detent decoder on the SMK knobs, its store and pattern pool, its LED picture), modified 2026-10-18 | GPL-3.0-only | `firmware/hal/smk_input.h`, `firmware/hal/smk_compat.h`, `firmware/hal/fm1_flash_map.h`, `firmware/hal/fm1_lcd_hw.h`, `BOARD_SMK37` blocks in `firmware/`, `tools/build.py`, `tools/fm1pkg_make.py`, `tools/fm1_install.py`, `web/fm1ota.js`, `web/fm1pkg.js`, `tests/smk_*`, `tests/ldr_test.c`, `tests/ota_test.c`, `tests/install_test.py`, `web/test_web.mjs` |
+ | fm1-to-smk37 by genkigenki (<https://github.com/genkigenki/fm1-to-smk37>): the SMK-37 hardware notes (pins, matrix, flash map, update) the SMK-37 build was checked against; no text of it is in this tree | CC BY-NC 4.0 | credit only |
++| Open Panel by Bitbazooka LLC: the panel as played, to an app on the computer that asks | MIT OR MPL-2.0 | `firmware/src/panelmsg.c`, `firmware/src/panelmsg.h` (the notice is in each file) |
+ | JieLi AC79 SDK by JieLi Technology: three of its files go into every `.fwsc` package (below); none are in this tree | Apache-2.0 | `LICENSES/Apache-2.0.txt` |
+ 
+ On the device, HOME held > ABOUT opens the information screen; turning PRESETS scrolls on into
+diff --git a/MODIFIED.md b/MODIFIED.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..8595ad8f9af881cfb7bfd2fdbedeb3480fbeb1b8
+--- /dev/null
++++ b/MODIFIED.md
+@@ -0,0 +1,25 @@
++# Modified version
++
++Modified by Bitbazooka LLC on 2026-11-13: adds Open Panel (firmware/src/panelmsg.c, panelmsg.h; MIT OR MPL-2.0).
++
++This is Skiff from https://github.com/illuminus5/skiff at commit 0ea36820a548dadcb67d9ed29e03e80b32cf6034 (v2.6), with that change. The maker's LICENSE is unchanged; LICENSING.md adds one row, for Open Panel.
++
++## Files changed
++
++- BUILDING.md (changed)
++- LICENSING.md (changed)
++- firmware/src/felucca.c (changed)
++- firmware/src/main.c (changed)
++- firmware/src/panelmsg.c (added)
++- firmware/src/panelmsg.h (added)
++- firmware/src/usb.c (changed)
++- tools/build.py (changed)
++- web/emu/felucca_web.c (changed)
++
++## Build
++
++```
++./build.sh --release 2.6
++```
++
++The package is build/skiff-2.6.fwsc. Built with Debian 12 (Python 3.11.2, Pillow 12.3.0, fontTools 4.61.1, numpy 2.3.5), the JieLi Linux toolchain 20260730.1 and the JieLi AC79 SDK (BUILDING.md); the compiler's build date (__DATE__, on ABOUT) was Nov 13 2026.
+diff --git a/firmware/src/felucca.c b/firmware/src/felucca.c
+index 8b20ec8586222ecb6748c4fb361f5e356969bdb8..dcb9dcad8778444dff5edd1a46575ebf12f06604 100644
+--- a/firmware/src/felucca.c
++++ b/firmware/src/felucca.c
+@@ -130,6 +130,10 @@ static void cast_piece(void);
+ #include "fx.c"
+ 
+ /* ------------------------------------------------- MIDI, sequencer --- */
++#if (!defined(FELUCCA_OPEN_PANEL) || FELUCCA_OPEN_PANEL) && FELUCCA_OTA && !BOARD_SMK37   /* (Skiff) Open Panel, as built below */
++static inline int usb_tx_keep(void);    /* (Skiff) 1 while Open Panel listens: ep1_tx keeps a packet the computer hasn't taken */
++#define USB_TX_KEEP() usb_tx_keep()
++#endif
+ #include "usb.c"
+ #if FELUCCA_UART
+ #include "midi_uart.c"
+@@ -172,4 +176,16 @@ static void cast_piece(void);
+ #if FELUCCA_CAST
+ #include "cast.c"                /* (Skiff Studio) the cast: a copy of Skiff in the browser follows this unit */
+ #endif
++#ifndef FELUCCA_OPEN_PANEL
++#define FELUCCA_OPEN_PANEL 1     /* (Skiff) Open Panel: the panel as played, to an app on the computer that asks */
++#endif
++#define PANELMSG_TICK 1          /* the scan ISR calls panelmsg_tick(); firmware/hal is unchanged */
++#if FELUCCA_OPEN_PANEL && FELUCCA_OTA && !BOARD_SMK37
++#include "panelmsg.h"     /* (it answers through the updater's SysEx, so only with it; the FM-1's panel only) */
++static inline int usb_tx_keep(void) { return panelmsg_on; }   /* (Skiff) usb.c: no flush while an app listens */
++#endif
++#define PANELMSG_FW_NAME "Skiff"
++#define PANELMSG_FW_VERSION FELUCCA_VERSION
++#define PANELMSG_FELUCCA_PANEL 1 /* after panel.c: a unit taught by HARDWARE CALIBRATION reports its labels */
++#include "panelmsg.c"            /* off: an empty panelmsg_poll(), and panelmsg_tick() is fm1_input_tick() */
+ #include "main.c"
+diff --git a/firmware/src/main.c b/firmware/src/main.c
+index c8edae2708f097f68b8519fb24d80ee00219ce1c..9955fe4720abef4a90b59c003de5c2a3c5722702 100644
+--- a/firmware/src/main.c
++++ b/firmware/src/main.c
+@@ -24,7 +24,7 @@ void fm1_timer5_irq(void)
+     fm1_timer5_ack();
+     mo.now = t0;
+     felucca_dbg.timer_irqs++;
+-    fm1_input_tick();
++    panelmsg_tick();                            /* (Skiff) fm1_input_tick(), and Open Panel reads what it changed */
+ #if BOARD_SMK37
+     mo_trs(t0);                                 /* ((2.2) the TRS jack's MIDI OUT: the events due, as USB's) */
+     smk_uart_tx_tick();                         /* (the TRS jack's MIDI OUT: a byte once the last has gone) */
+@@ -343,8 +343,10 @@ static void fm1_main(void)
+         }
+ #if FELUCCA_OTA
+         ed_service();                                   /* web editor SysEx */
++        panelmsg_poll();                                /* (Skiff) Open Panel: takes only its own SysEx, before the updater looks */
+         ota_service();                                  /* M-UPGRADE handshake */
+         if (usb.ota_req) {                              /* M-UPGRADE upgrade command */
++            panelmsg_update();                          /* Open Panel: stops here, before the update session */
+             usb.ota_req = 0;
+             panic_req = (1u << NTRK) - 1u;               /* every track (bit per track) */
+             scr_wake_now();                             /* (its progress on the screen) */
+diff --git a/firmware/src/usb.c b/firmware/src/usb.c
+index 4abad4246963bf3fbd90d8606df700151f0d0cbe..7d412cdbd8ac8f02fbb8e75271d6a07ab841606b 100644
+--- a/firmware/src/usb.c
++++ b/firmware/src/usb.c
+@@ -1102,6 +1102,9 @@ static void ep1_tx(void)
+     usb.tx_pkts++;
+ }
+ #else
++#ifndef USB_TX_KEEP
++#define USB_TX_KEEP() 0          /* (Skiff) 1: keep the packet however long the host takes (felucca.c: while Open Panel listens) */
++#endif
+ /* (2.2) TIMER5: from usb_poll, and nested in a render as uac_service (main.c: INDEX set on every access, TIMER5 never
+  * preempts itself). The editor's SysEx first, never split by notes; then the MIDI OUT events that are due (mo_take).
+  * A packet the host has not taken in 20 ms (40 polls: no app has the port open) is dropped (FlushFIFO), and so on: an
+@@ -1119,7 +1122,7 @@ static void ep1_tx(void)
+     sie_wr(S_INDEX, 1);
+     csr = sie_rd(S_TXCSR1);
+     if (csr & 0x01u) {                                  /* previous packet still pending */
+-        if (++mo.wait >= 40u) {
++        if (++mo.wait >= 40u && !USB_TX_KEEP()) {     /* (Skiff) an app that listens is reading: what it misses, Open Panel counts */
+             sie_wr(S_TXCSR1, 0x08);                     /* FlushFIFO */
+             mo.wait = 0;
+             mo.flushes++;
+diff --git a/tools/build.py b/tools/build.py
+index 77caf00fc00866f6765ff85d5bdad64e5d40cc78..10d56b2da4cdc67894acb72f5e52626eb162f8ab 100755
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -220,7 +220,7 @@ def build_app():
+     flags = [*CFLAGS, *BOARD_DEFS[BOARD], "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
+     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_OTA_RAMONLY", "FELUCCA_CDC",
+                  "FELUCCA_UART", "FELUCCA_UAC", "FELUCCA_UAC_TONE", "FELUCCA_UAC_48K", "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_FM4",
+-                 "FELUCCA_CDC_DEFAULT", "FELUCCA_CPU2"):
++                 "FELUCCA_CDC_DEFAULT", "FELUCCA_CPU2", "FELUCCA_OPEN_PANEL"):
+         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
+         if v in ("0", "1"):
+             flags.append(f"-D{flag}={v}")
+diff --git a/web/emu/felucca_web.c b/web/emu/felucca_web.c
+index 63e2f9e6ce1db4a6aaaa8368f03dae938c7a3fba..8e4a5a1b244596bf96c9e01476305971d8548a6c 100644
+--- a/web/emu/felucca_web.c
++++ b/web/emu/felucca_web.c
+@@ -111,6 +111,7 @@ static uint32_t fm1_input_note_edges(void) { uint32_t n = web_notes_pressed; web
+ static int32_t fm1_enc_take(uint32_t e) { int32_t s = web_enc_steps[e % 7u]; web_enc_steps[e % 7u] = 0; return s; }
+ static void fm1_input_init(void) {}
+ static void fm1_input_tick(void) {}
++#define panelmsg_tick() fm1_input_tick()   /* (Skiff) Open Panel's scan call in main.c's ISR, as built without it */
+ static void fm1_wdt_feed(void) {}
+ static void fm1_irq_off(void) {}
+ static void fm1_irq_on(void) {}

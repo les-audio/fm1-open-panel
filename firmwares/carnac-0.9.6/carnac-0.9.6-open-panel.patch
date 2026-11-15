@@ -1,0 +1,250 @@
+diff --git a/LICENSING.md b/LICENSING.md
+index a6af5916901cb09d25a991aefc1303bbb332ae72..4188cc5d225ffe4cf934d0128882874a9c049c1e 100644
+--- a/LICENSING.md
++++ b/LICENSING.md
+@@ -17,6 +17,7 @@ the freedom to change and share it.
+ | --- | --- | --- |
+ | `x0x-firmware/` (git submodule, pinned): boot, loader, HAL, USB, LCD, flash, packaging and web installer | [X0X](https://github.com/charlesvestal/fm1-x0x) by Charles Vestal, a fork of [Felucca](https://github.com/hugelton/Felucca), Copyright (C) 2026 Leo Kuroshita (@kurogedelic), Hügelton Instruments | GPL-3.0-only; see `x0x-firmware/LICENSING.md` for its own third-party parts |
+ | `src/hardware/synth_main_fm1.c`: boot, safe mode, crash screen, audio ISR and main loop | adapted from X0X's `firmware/src/app/main_fm1.c`, itself adapted from Felucca's `main.c` / `audio.c` | GPL-3.0-only |
++| `src/hardware/openpanel/panelmsg.c`, `panelmsg.h`: Open Panel by Bitbazooka LLC, the panel as played, to an app on the computer that asks (added in this modified version: `MODIFIED.md`) | Bitbazooka LLC | MIT OR MPL-2.0 (the notice is in each file) |
+ | Everything else in `src/`, `web/`, `docs/`: the synth engine, effects, sequencer, arpeggiator, user interface, screens, wavetables, attack samples and factory presets | Carnac OS (OrbVorgis) | GPL-3.0-only |
+ 
+ The wavetables (`src/dsp/gen_wavetables.py`) and the attack samples (`src/dsp/gen_attacks.py`) are
+diff --git a/MODIFIED.md b/MODIFIED.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..4078629f80b185e9f2f983da97a7495075c37bec
+--- /dev/null
++++ b/MODIFIED.md
+@@ -0,0 +1,29 @@
++# Modified version
++
++Modified by Bitbazooka LLC on 2026-11-14: adds Open Panel (src/hardware/openpanel/panelmsg.c, panelmsg.h; MIT OR MPL-2.0).
++
++This is Carnac OS by OrbVorgis, from https://github.com/OwenKirby/carnac-os at commit 55cf5b5391951c3393972c83b937e8af344c1ddd (v0.9.6), with that change. It runs on X0X by Charles Vestal, https://github.com/charlesvestal/fm1-x0x, in x0x-firmware/ at commit 5048230b86254581d991121916ede3de0d0c91f6, unchanged. X0X is a fork of Felucca by Leo Kuroshita, Hügelton Instruments, https://github.com/hugelton/Felucca. The makers' LICENSE files are unchanged; LICENSING.md adds one row, for Open Panel.
++
++## Files changed
++
++- LICENSING.md (changed)
++- src/hardware/build_fm1.py (changed)
++- src/hardware/openpanel/panelmsg.c (added)
++- src/hardware/openpanel/panelmsg.h (added)
++- src/hardware/synth_main_fm1.c (changed)
++- web/site/installer.html (changed)
++- web/site/make_site.py (changed)
++
++Nothing in x0x-firmware/ is changed.
++
++## Build
++
++```
++python3 src/hardware/build_fm1.py --x0x x0x-firmware --out build/out --release 0.9.6+ --open-panel
++```
++
++The package is build/out/synth.fwsc. Without --open-panel, and with --release 0.9.6, the same tree builds Carnac OS 0.9.6 as its maker published it, byte for byte (sha256 6d81a8d1186fecc8c4e8be082c163f5cc3d2a3286b70f66e42b4b941e604f1b2).
++
++Built in a linux/amd64 Docker container, Debian 12 (Python 3.11.2), with the JieLi Linux toolchain 20260730.1 at /opt/jieli/toolchain and the JieLi AC79 SDK (tag AC79NN_SDK_V1.2.1_2023-12-13) at /opt/ac79, from the top of this tree, with JIELI_TOOLCHAIN=/opt/jieli/toolchain AC79_SDK=/opt/ac79 JIELI_DOCKER=0 SOURCE_DATE_EPOCH=1761868800.
++
++The installer page for this package is made with web/site/make_site.py, as the maker makes theirs. The changes in web/site let it take the version 0.9.6+: make_site.py accepts a trailing "+", and installer.html's version compare reads 0.9.6+ as just after 0.9.6.
+diff --git a/src/hardware/build_fm1.py b/src/hardware/build_fm1.py
+index 9e71774b8755bab928d5e1999fd3baf874036202..bf7c630a985a2ac65376226eb31b3da3589224d0 100644
+--- a/src/hardware/build_fm1.py
++++ b/src/hardware/build_fm1.py
+@@ -2,7 +2,7 @@
+ # SPDX-License-Identifier: GPL-3.0-only
+ """Build the synth for the FM1 on X0X's platform: app, update loader and an installable .fwsc.
+ 
+-  python3 src/hardware/build_fm1.py [--x0x DIR] [--out DIR] [--release X.Y]
++  python3 src/hardware/build_fm1.py [--x0x DIR] [--out DIR] [--release X.Y] [--open-panel]
+ 
+ Reuses X0X's tools/build.py (github.com/charlesvestal/fm1-x0x) whole: the loader, the image layout, the
+ package, and its checks (entry stub, no soft doubles, RAM / pool / slot sizes, register access only in hal/,
+@@ -19,9 +19,15 @@ JIELI_TOOLCHAIN / AC79_SDK default to /opt/jieli/toolchain and /opt/fw-AC79_AIoT
+ X0X's tree must have LF line endings (its own scripts run under sh): build from a clone made with
+ core.autocrlf=false (default --x0x: ~/x0x-firmware), not the Windows checkout. The package and the
+ map / disassembly land in --out (default: build/fm1 in this repo).
++
++--open-panel: Open Panel, an open SysEx protocol (MIDI manufacturer ID 00 03 0C), src/hardware/openpanel/panelmsg.h +
++panelmsg.c, compiled in (-DCARNAC_OPEN_PANEL; synth_main_fm1.c says where). Silent until an app on the computer sends
++HELLO. Without the switch nothing of it is compiled: the build is the plain one. It needs a --release with a suffix
++(0.9.6+), so the FM1 never answers as the maker's own release.
+ """
+ import argparse
+ import os
++import re
+ import shutil
+ import sys
+ from pathlib import Path
+@@ -85,6 +91,8 @@ def main():
+     ap.add_argument("--x0x", type=Path, default=Path.home() / "x0x-firmware", help="X0X checkout (LF line endings)")
+     ap.add_argument("--out", type=Path, default=REPO / "build" / "fm1", help="where the package goes")
+     ap.add_argument("--release", metavar="X.Y", help="version string shown on the device (SYNTH_VERSION)")
++    ap.add_argument("--open-panel", action="store_true",
++                    help="Open Panel compiled in (src/hardware/openpanel); needs --release X.Y.Z+SUFFIX")
+     ap.add_argument("--prof", action="store_true",
+                     help="the profile build: the render times its stages (-DSYNTH_PROF, src/dsp/synth_prof.h)")
+     ap.add_argument("--dsp-ram", action="store_true",
+@@ -95,6 +103,11 @@ def main():
+                          "functions a UI change of 2 mod 4 bytes flipped every instruction's fetch phase (PERF TEST "
+                          "rows moved by up to 5 points with the DSP unchanged); 4 costs ~110 B")
+     a = ap.parse_args()
++    if a.open_panel and not (a.release and re.fullmatch(r"\d{1,2}\.\d{1,2}(\.\d{1,2})?[^\s\d.][^\s]*", a.release)
++                             and len(a.release) <= 14):
++        raise SystemExit("build_fm1 --open-panel: give --release the version with a suffix, e.g. 0.9.6+ (no spaces, up "
++                         "to 14 characters: INFO's \"CARNAC OS \" + version is 24), so the FM1 never answers as the "
++                         "maker's own release")
+     os.environ.setdefault("JIELI_TOOLCHAIN", "/opt/jieli/toolchain")
+     os.environ.setdefault("AC79_SDK", "/opt/fw-AC79_AIoT_SDK")
+     x0x = a.x0x.resolve()
+@@ -125,6 +138,8 @@ def main():
+             flags.append(f"-DPCM_WANT_HCRC{i}=0x{hcrc:08x}u")   # the waves this build ships (pcm_store_fm1.c)
+         if a.release:
+             flags.append(f'-DSYNTH_VERSION="{a.release.upper()}"')
++        if a.open_panel:
++            flags.append("-DCARNAC_OPEN_PANEL")
+         if a.prof:
+             flags += ["-DSYNTH_PROF", '-DSYNTH_VERSION="PROF"']
+         o2 = [f if f != "-Os" else "-O2" for f in flags]
+@@ -205,7 +220,6 @@ def main():
+     # 64-bit stores with a scaled register index (2026-10-16): the JieLi compiler placed such stores 4 bytes low when
+     # it fused the mix bus clear (synth_runtime.c render_pass: the "digital buzz with reverb"). None is left in the
+     # firmware; one appearing again needs its loop read in x0x.dis before the build may be installed.
+-    import re
+     bad = [ln.strip() for ln in (b.OUT / "x0x.dis").read_text(errors="replace").splitlines()
+            if re.search(r"\bd\[r\d+\+r\d+<<\d\] = ", ln)]
+     if bad:
+diff --git a/src/hardware/synth_main_fm1.c b/src/hardware/synth_main_fm1.c
+index ab890b243d2d2c230958e29f907a109d77f9bf6f..e6bf88e2c2fdda271b2e1279f4808e7fd687512e 100644
+--- a/src/hardware/synth_main_fm1.c
++++ b/src/hardware/synth_main_fm1.c
+@@ -79,6 +79,21 @@ static int32_t carnac_battery_moon(void)
+ #ifndef SYNTH_VERSION
+ #define SYNTH_VERSION "DEV"
+ #endif
++#if CARNAC_OPEN_PANEL
++/* Open Panel (build_fm1.py --open-panel): an open SysEx protocol (MIDI manufacturer ID 00 03 0C), src/hardware/openpanel/
++ * panelmsg.h and panelmsg.c (MIT OR MPL-2.0), unchanged. Silent until an app on the computer sends HELLO; then this
++ * firmware says it is CARNAC OS and its version, and which button, key or encoder is pressed, released or turned, each
++ * with its time. Only fm1_main's loop polls it: never in safe mode, never inside the update session. It writes no flash.
++ * X0X's input HAL (x0x-firmware/firmware/hal/fm1_input.h) is its maker's, with no input hooks: panelmsg.h's two hooks
++ * (FM1_INPUT_EDGE, FM1_INPUT_STEP) are called from this file's scan interrupt instead (carnac_panel_tick, below).
++ * PANELMSG_FELUCCA_PANEL: X0X's app/panel.c, included above, holds the map HARDWARE CALIBRATION taught (panel, against
++ * PANEL_DEFAULT), so a unit taught another map still reports the labels printed on it, clockwise +. */
++#include "openpanel/panelmsg.h"
++#define PANELMSG_FW_NAME "CARNAC OS"
++#define PANELMSG_FW_VERSION SYNTH_VERSION
++#define PANELMSG_FELUCCA_PANEL
++#include "openpanel/panelmsg.c"
++#endif
+ 
+ extern uint32_t _data_start[], _data_end[], _data_load[], _bss_start[], _bss_end[];
+ extern uint32_t _pool_start[], _pool_end[], _rt_start[], _rt_end[], _rt_load[], _c1_start[], _c1_end[], _c1_load[];
+@@ -364,6 +379,54 @@ static void audio_silence(void)                     /* IRQs off (flash erase): t
+ }
+ 
+ /* ------------------------------------------------------------ timer --- */
++#if CARNAC_OPEN_PANEL                               /* Open Panel's scan side, over X0X's scan as its maker wrote it */
++/* What one tick of X0X's scan (fm1_input_tick) changed, handed to Open Panel's two hooks in the order the scan made
++ * the changes: the buttons and keys as fm1__frame visits them (FM1_KEYMAP, column by column, rows 1..4 in each), then
++ * the encoders 0..6. A tick runs at most one scan frame, and a frame changes a control's debounced state at most once
++ * and an encoder's count by one detent at most, so these are the edges and detents hooks inside the scan would report,
++ * in the same order. Each hook reads its own time (PANELMSG_NOW()), here just after the scan frame instead of inside
++ * it. Nobody listening: two byte reads (panelmsg_on) and two branches around the tick. What runs only while an app
++ * listens is in two functions of its own, so the interrupt keeps the maker's code around the tick. */
++struct carnac_panel_before {                        /* what the tick starts from (on the interrupt's stack) */
++    uint32_t b, k;
++    int16_t st[FM1_NENC];
++};
++static __attribute__((noinline)) void carnac_panel_take(struct carnac_panel_before *s)
++{
++    uint32_t e;
++    s->b = fm1_in.buttons;
++    s->k = fm1_in.notes;
++    for (e = 0; e < FM1_NENC; e++)
++        s->st[e] = fm1_in.enc_steps[e];
++}
++static __attribute__((noinline)) void carnac_panel_changed(const struct carnac_panel_before *s)
++{
++    uint32_t b = s->b ^ fm1_in.buttons, k = s->k ^ fm1_in.notes, p, r, e;
++    if (b | k)
++        for (p = 0; p < FM1_NCOL; p++)
++            for (r = 1; r < 5u; r++) {
++                int32_t id = FM1_KEYMAP[r][p];
++                if (id >= 14) {
++                    if ((k >> (id - 14)) & 1u)
++                        FM1_INPUT_EDGE((uint32_t)id, (fm1_in.notes >> (id - 14)) & 1u);
++                } else if (id >= 0 && ((b >> id) & 1u)) {
++                    FM1_INPUT_EDGE((uint32_t)id, (fm1_in.buttons >> id) & 1u);
++                }
++            }
++    for (e = 0; e < FM1_NENC; e++)
++        if (fm1_in.enc_steps[e] != s->st[e])        /* one detent, +1 or -1 (the count's 16 bits wrap) */
++            FM1_INPUT_STEP(e, (int32_t)((((uint32_t)fm1_in.enc_steps[e] - (uint32_t)s->st[e]) & 0xFFFFu) ^ 0x8000u) - 0x8000);
++}
++static void carnac_panel_tick(void)
++{
++    struct carnac_panel_before s;
++    if (panelmsg_on)
++        carnac_panel_take(&s);
++    fm1_input_tick();
++    if (panelmsg_on)                                /* (it can't change in between: only the main loop sets it, under */
++        carnac_panel_changed(&s);                   /* fm1__lock, which masks this interrupt) */
++}
++#endif
+ static uint8_t usb_due;
+ void fm1_timer5_irq(void)                           /* 10 kHz: the panel scan, USB at 2 kHz, the ms count */
+ {
+@@ -372,7 +435,11 @@ void fm1_timer5_irq(void)                           /* 10 kHz: the panel scan, U
+     syn_dbg.timer_irqs++;
+     if (syn_dbg.in_audio)
+         syn_dbg.nested++;
++#if CARNAC_OPEN_PANEL
++    carnac_panel_tick();                            /* fm1_input_tick(), and Open Panel reads what it changed */
++#else
+     fm1_input_tick();
++#endif
+     if (sub % 5u == 0u) {
+         usb_due = 1;
+ #if FELUCCA_UAC
+@@ -929,8 +996,14 @@ static void fm1_main(void)
+             }
+         }
+         ed_service();                               /* the editor SysEx (PCM wave upload, STATS, PERF TEST) */
++#if CARNAC_OPEN_PANEL
++        panelmsg_poll();                            /* Open Panel: its own frames only, before the updater looks */
++#endif
+         ota_service();                              /* M-UPGRADE handshake */
+         if (usb.ota_req) {
++#if CARNAC_OPEN_PANEL
++            panelmsg_update();                      /* Open Panel: it stops here, before the request is cleared */
++#endif
+             usb.ota_req = 0;
+             syn_lock();
+             maq_set_playing(synth_seq(), 0u);
+diff --git a/web/site/installer.html b/web/site/installer.html
+index 24639a223634463f756321718701a7582c01325c..7ac7438e5ce2b21dc0c0a37635613d2bfb6d7404 100644
+--- a/web/site/installer.html
++++ b/web/site/installer.html
+@@ -133,8 +133,8 @@ const ERR = {
+ let image = null, midi = null, state = null, writing = false, stock = null, pcmImages = null;
+ window.addEventListener("beforeunload", (e) => { if (writing) { e.preventDefault(); e.returnValue = ""; } });
+ 
+-/* "0.9.1" -> [0, 9, 1]; anything else (DEV, a suffix) -> null */
+-const parseVer = (v) => { const m = /^(\d+)\.(\d+)(?:\.(\d+))?$/.exec(v || ""); return m ? [+m[1], +m[2], +(m[3] || 0)] : null; };
++/* "0.9.1" -> [0, 9, 1]; "0.9.6+" (0.9.6 with Open Panel) -> [0, 9, 6.5]; anything else (DEV, another suffix) -> null */
++const parseVer = (v) => { const m = /^(\d+)\.(\d+)(?:\.(\d+))?(\+)?$/.exec(v || ""); return m ? [+m[1], +m[2], +(m[3] || 0) + (m[4] ? 0.5 : 0)] : null; };
+ const cmpVer = (a, b) => { for (let i = 0; i < 3; i++) if (a[i] !== b[i]) return a[i] - b[i]; return 0; };
+ 
+ /* Carnac answers editor INFO with "CARNAC OS <version>"; stock firmware and safe mode do not answer */
+diff --git a/web/site/make_site.py b/web/site/make_site.py
+index 549097ecf02275d8265963a02bdf1b0ab2b24e18..184dbeae5979d3f0b711bda34f21b70f03ed17ad 100644
+--- a/web/site/make_site.py
++++ b/web/site/make_site.py
+@@ -68,7 +68,7 @@ def main():
+     pkg, out, version = Path(a.package), Path(a.out), a.version
+     if a.tip and not re.fullmatch(r"https://[^\s\"<>]+", a.tip):
+         raise SystemExit(f"--tip {a.tip!r}: give the https:// address of the tip page")
+-    if not re.fullmatch(r"\d{1,2}\.\d{1,2}(\.\d{1,2})?", version):
++    if not re.fullmatch(r"\d{1,2}\.\d{1,2}(\.\d{1,2})?\+?", version):
+         raise SystemExit(f"version {version!r}: use X.Y or X.Y.Z (the installer compares versions on the FM1)")
+     raw = pkg.read_bytes()
+     product = product_of(raw)

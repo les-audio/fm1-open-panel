@@ -1,0 +1,112 @@
+diff --git a/BUILDING.md b/BUILDING.md
+index 3c3af5e6a8292f7dd05c1ee8d88994f24c6bef42..29bca6878132af0cf7419e6f60d698e6757d4ee4 100644
+--- a/BUILDING.md
++++ b/BUILDING.md
+@@ -61,6 +61,7 @@ Build options (environment, `0` or `1`; defaults in `firmware/src/felucca.c`):
+ | `FELUCCA_CDC` | 1 | USB serial console |
+ | `FELUCCA_UAC` | 1 | USB audio input: the master output, 44.1 kHz stereo (after Felucca 1.0) |
+ | `FELUCCA_UART` | 1 | TRS MIDI IN (the 3.5 mm jack) |
++| `FELUCCA_OPEN_PANEL` | 1 | Open Panel (needs `FELUCCA_OTA`): an app on the computer that asks sees SLOOP's name and version and which buttons, keys and knobs are played; until an app asks, it sends nothing. 0 builds SLOOP exactly as before it was added |
+ 
+ ## Samples
+ 
+diff --git a/LICENSING.md b/LICENSING.md
+index eb4d0e97eb93c03dc313f1b3895360fe3aacb70f..9a55bea07e6358e8948af0bf8dc93aa246184a0a 100644
+--- a/LICENSING.md
++++ b/LICENSING.md
+@@ -51,6 +51,7 @@ assets, is entirely governed by the GPL.
+ | klattsch by Tony Gies (<https://github.com/tgies/klattsch>): design reference for the VOICE (formant) engine; no code copied. Formant data from Klatt (1980) / Hillenbrand et al. (1995) | MIT (klattsch) | credit only |
+ | msfa by Google Inc. and Pascal Gauthier, from Dexed (<https://github.com/asb2m10/dexed>): the FM6 engine's synthesis (SLOOP 2.4), ported to integer C for Felucca 1.0 by Leo Kuroshita (Dexed itself is GPL-3.0; only msfa is used; the FM6 factory patches are Felucca's own) | Apache-2.0 | `firmware/src/fm6_core.c`, `LICENSES/Apache-2.0-msfa.txt` |
+ | DaisySP (Electrosmith, Emilie Gillet) and Rings' sympathetic strings (Emilie Gillet): the PHYS engine's models (SLOOP 2.5, from Felucca 1.0, ported to fixed point by Leo Kuroshita) | MIT | `firmware/src/phys_dsp.c`, `firmware/src/phys_symp.c` (the notice is in each file) |
++| Open Panel by Bitbazooka LLC: the panel as played, to an app on the computer that asks | MIT OR MPL-2.0 | `firmware/src/panelmsg.c`, `firmware/src/panelmsg.h` (the notice is in each file) |
+ | JieLi AC79 SDK: `uboot.boot`, `cfg_tool.bin`, `eq_cfg_hw.bin` are read from your SDK checkout at build time and placed in the package; no SDK files are in this tree | Apache-2.0 | <https://gitee.com/Jieli-Tech/fw-AC79_AIoT_SDK> |
+ 
+ ## Contributions
+diff --git a/MODIFIED.md b/MODIFIED.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..fbf668c40589d1bc8c7962fa3ab58b1ee310fb79
+--- /dev/null
++++ b/MODIFIED.md
+@@ -0,0 +1,25 @@
++# Modified version
++
++Modified by Bitbazooka LLC on 2026-11-13: adds Open Panel (firmware/src/panelmsg.c, panelmsg.h; MIT OR MPL-2.0).
++
++This is SLOOP from https://github.com/isod89/sloop-fm1 at commit bac9c05ea7627449405aa10e48da21d75b6c8c56 (v2.8.5), with that change. The maker's LICENSE is unchanged; LICENSING.md adds one row, for Open Panel.
++
++Not included here: assets/icons.png (Hügelton Instruments, all rights reserved, see LICENSING.md). Get it from SLOOP's repository at the same commit, https://github.com/isod89/sloop-fm1/raw/bac9c05ea7627449405aa10e48da21d75b6c8c56/assets/icons.png, and put it back at assets/icons.png before building (docs/panel.jpg, which LICENSING.md also names, is not in SLOOP's tree at that commit).
++
++## Files changed
++
++- BUILDING.md (changed)
++- LICENSING.md (changed)
++- firmware/src/felucca.c (changed)
++- firmware/src/main.c (changed)
++- firmware/src/panelmsg.c (added)
++- firmware/src/panelmsg.h (added)
++- tools/build.py (changed)
++
++## Build
++
++```
++./build.sh
++```
++
++The package is build/felucca.fwsc. Built with Debian 12 (Python 3.11.2, Pillow 9.4.0, fontTools 4.38.0), the JieLi Linux toolchain 20260730.1 and the JieLi AC79 SDK (BUILDING.md); the compiler's build date (__DATE__, on ABOUT) was Nov 13 2026.
+diff --git a/firmware/src/felucca.c b/firmware/src/felucca.c
+index 9b0d3545fbb7f7aa5bd381b6e44530a69cb65f56..6d9344d575633c877eecf46d22e8b3ef69345d34 100644
+--- a/firmware/src/felucca.c
++++ b/firmware/src/felucca.c
+@@ -199,4 +199,15 @@ static void ota_commit(const uint8_t *parm)
+ #include "recovery.c"        /* early, polled USB updater; no synth or settings */
+ #endif
+ #include "splash.c"          /* SLOOP boot logo (build/gen/sloop_logo.h) */
++#ifndef FELUCCA_OPEN_PANEL
++#define FELUCCA_OPEN_PANEL 1     /* Open Panel: the panel as played, to an app on the computer that asks */
++#endif
++#define PANELMSG_TICK 1          /* the scan ISR calls panelmsg_tick(); firmware/hal is unchanged */
++#if FELUCCA_OPEN_PANEL && FELUCCA_OTA
++#include "panelmsg.h"     /* (it answers through the updater's SysEx, so only with it) */
++#endif
++#define PANELMSG_FW_NAME "SLOOP"
++#define PANELMSG_FW_VERSION FELUCCA_VERSION
++#define PANELMSG_FELUCCA_PANEL 1 /* after panel.c: a unit taught by HARDWARE CALIBRATION reports its labels */
++#include "panelmsg.c"            /* off: an empty panelmsg_poll(), and panelmsg_tick() is fm1_input_tick() */
+ #include "main.c"
+diff --git a/firmware/src/main.c b/firmware/src/main.c
+index be0702d2c765294c851c8e52e08f5049e4880c3c..71d7aa70a1099df42369d35e68b216fe4dd7074d 100644
+--- a/firmware/src/main.c
++++ b/firmware/src/main.c
+@@ -72,7 +72,7 @@ void fm1_timer5_irq(void)
+     uint32_t t0 = fm1_ticks(), usb_due = sub % 5u == 0u;
+     fm1_timer5_ack();
+     felucca_dbg.timer_irqs++;
+-    fm1_input_tick();
++    panelmsg_tick();                            /* fm1_input_tick(), and Open Panel reads what it changed */
+     {   /* milliseconds from the 24 MHz TIMER4 (robust to a late tick) */
+         static uint32_t last, acc;
+         acc += t0 - last;
+@@ -315,8 +315,10 @@ UI_SMALL static void fm1_main(void)
+         }
+ #if FELUCCA_OTA
+         ed_service();                                   /* web editor SysEx */
++        panelmsg_poll();                                /* Open Panel: takes only its own SysEx, before the updater looks */
+         ota_service();                                  /* M-UPGRADE handshake */
+         if (usb.ota_req) {                              /* M-UPGRADE upgrade command */
++            panelmsg_update();                          /* Open Panel: stops here, before the update session */
+             usb.ota_req = 0;
+             panic_req = (1u << NTRK) - 1u;               /* every track (bit per track) */
+ #if FELUCCA_ARRANGER
+diff --git a/tools/build.py b/tools/build.py
+index 92973310f632a256efb721611f1126c00f6eec20..fa1830a581bd4162d72640e16cc4123d7a984569 100644
+--- a/tools/build.py
++++ b/tools/build.py
+@@ -180,7 +180,7 @@ def build_loader():
+ def build_app():
+     flags = [*CFLAGS, "-Ifirmware/hal", "-Ifirmware/src", "-Ibuild/gen"]
+     for flag in ("FELUCCA_FLASH", "FELUCCA_OTA", "FELUCCA_OTA_DRYRUN", "FELUCCA_CDC", "FELUCCA_UART",
+-                 "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_CPU1", "FELUCCA_LOGO_TEXT"):
++                 "FELUCCA_ICONS", "FELUCCA_SLICE", "FELUCCA_CPU1", "FELUCCA_LOGO_TEXT", "FELUCCA_OPEN_PANEL"):
+         v = os.environ.get(flag)    # unset: the default in firmware/src/felucca.c
+         if v in ("0", "1"):
+             flags.append(f"-D{flag}={v}")
