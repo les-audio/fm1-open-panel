@@ -1,5 +1,8 @@
 # Carnac OS 0.9.6 with Open Panel
 
+This is the first build of this release with Open Panel (module v5), as first published here on 2026-11-15. Les's
+current build of it carries later changes too: its source and note are linked from the table in the top README.
+
 `carnac-0.9.6-open-panel.patch` applies to Carnac OS's tag `v0.9.6`, commit
 `55cf5b5391951c3393972c83b937e8af344c1ddd`, in https://github.com/OwenKirby/carnac-os. Its `x0x-firmware` submodule
 stays at X0X's commit `5048230b86254581d991121916ede3de0d0c91f6` (https://github.com/charlesvestal/fm1-x0x): the patch
