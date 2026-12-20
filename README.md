@@ -29,6 +29,10 @@ What Mutiny sends the FM-1 through Open Panel is HELLO and BYE, and nothing else
 only those two messages, byte for byte, and never while an install is running. A room's other messages to an FM-1 (its
 MIDI clock, and other players' notes when the owner switches that on) are plain MIDI and not part of Open Panel.
 
+Open Panel is the part that connects a real FM-1's controls to the browser. The rest of Mutiny is separate work
+built around it: the firmwares rebuilt to run in the browser, the Loom's cables, sequencing and mixer, and keeping a
+room in time. In the browser builds and the Loom nothing reads from the module; the page plays the firmware directly.
+
 What the module itself guarantees, whatever app reads it (from `src/panelmsg.c`):
 
 - It sends nothing until an app says HELLO, and stops 5 s after the last one.
