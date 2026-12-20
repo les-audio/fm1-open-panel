@@ -1,5 +1,8 @@
 # Skiff 2.6 with Open Panel
 
+This is the first build of this release with Open Panel (module v5), as first published here on 2026-11-15. Les's
+current build of it carries later changes too: its source and note are linked from the table in the top README.
+
 `skiff-2.6-open-panel.patch` applies to Skiff's tag `v2.6`, commit `0ea36820a548dadcb67d9ed29e03e80b32cf6034`, in
 https://github.com/illuminus5/skiff.
 

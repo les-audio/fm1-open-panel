@@ -1,5 +1,8 @@
 # SLOOP 2.8.5 with Open Panel
 
+This is the first build of this release with Open Panel (module v5), as first published here on 2026-11-15. Les's
+current build of it carries later changes too: its source and note are linked from the table in the top README.
+
 `sloop-2.8.5-open-panel.patch` applies to SLOOP's tag `v2.8.5`, commit `bac9c05ea7627449405aa10e48da21d75b6c8c56`,
 in https://github.com/isod89/sloop-fm1.
 
