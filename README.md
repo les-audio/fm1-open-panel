@@ -196,7 +196,7 @@ that multiply beside a load now and then leaves a register a bit off. That file 
 
 - **Nothing until an app says hello.** It answers only the computer the FM-1 is plugged into by USB, and only after
   that computer sends HELLO.
-- **Then, as SysEx** (`F0 00 03 0C 50 4D <command> ... F7`):
+- **Then, as SysEx** (`F0 00 03 0C 50 4D <command> ... F7`; `00 03 0C` is Grooveloom, Inc.'s MIDI manufacturer ID):
   - IDENTITY: the firmware's name and version, as its build sets them, and the platform, `felucca-hal`. Its flags say
     whether the module is listening, and, in module v6 in a firmware with the QUIET hook, flag 4 says it takes QUIET;
   - EVENTS: each press and release of a button (ids 0 to 13) or key (14 to 40), and each knob turn (48 to 54), in the
@@ -335,8 +335,9 @@ firmware hooks it in.
 
 ## Licences
 
-- **The module** (`src/`) is MIT OR MPL-2.0, at your option, Copyright (c) 2026 Bitbazooka LLC: `LICENSE-MIT`,
-  `LICENSE-MPL-2.0`.
+- **The module** (`src/`) is MIT OR MPL-2.0, at your option, Copyright (c) 2026 Grooveloom, Inc.: `LICENSE-MIT`,
+  `LICENSE-MPL-2.0`. The notices in module v6 and earlier, which the releases above carry byte for byte, name
+  Bitbazooka LLC; the next module version names Grooveloom, Inc.
 - **`firmwares/`** changes GPL-3.0-only code, so it is GPL-3.0-only: `firmwares/LICENSE`. Each firmware stays under its
   maker's licence. Its `LICENSING.md` covers its own third-party parts, and the patch adds Open Panel's row there.
 
